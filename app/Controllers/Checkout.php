@@ -2,9 +2,11 @@
 
 namespace App\Controllers;
 
+use App\Models\DeliveryRateModel;
 use App\Models\DeliveryZoneModel;
 use App\Models\OrderModel;
 use App\Models\OrderItemModel;
+use App\Libraries\DiscountService;
 
 class Checkout extends BaseController
 {
@@ -23,8 +25,9 @@ class Checkout extends BaseController
             return redirect()->to(base_url('carrito'))->with('error', 'Tu carrito está vacío.');
         }
 
-        $zoneModel = new DeliveryZoneModel();
-        $zones = $zoneModel->where('status', 1)->findAll();
+        $rateModel = new DeliveryRateModel();
+        $departments = ['Antioquia'];
+        $antioquiaMunicipalities = $rateModel->getByDepartment('Antioquia');
 
         $subtotal = 0;
         foreach ($cart as $item) {
@@ -33,25 +36,112 @@ class Checkout extends BaseController
 
         // Datos del cliente si está autenticado
         $userData = null;
-        if (session()->get('isLoggedIn') && session()->get('role') === 'customer') {
+        $isLoggedIn = session()->get('isLoggedIn') || session()->get('is_logged_in');
+        if ($isLoggedIn && session()->get('role') === 'customer') {
             $userModel = new \App\Models\UserModel();
             $userData = $userModel->find(session()->get('user_id'));
         }
 
         $appliedCoupon = session()->get('applied_coupon') ?? null;
-        $discountService = new \App\Libraries\DiscountService();
+        $discountService = new DiscountService();
         $summary = $discountService->calculateSummary($cart, $appliedCoupon);
 
         $data = [
-            'title'          => 'Checkout | Dulce Gracia',
-            'cart'           => $cart,
-            'summary'        => $summary,
-            'appliedCoupon'  => $appliedCoupon,
-            'zones'          => $zones,
-            'userData'       => $userData
+            'title'                   => 'Checkout | Dulce Gracia',
+            'cart'                    => $cart,
+            'summary'                 => $summary,
+            'appliedCoupon'           => $appliedCoupon,
+            'departments'             => $departments,
+            'antioquiaMunicipalities' => $antioquiaMunicipalities,
+            'userData'                => $userData
         ];
 
         return view('checkout/index', $data);
+    }
+
+    /**
+     * Endpoint AJAX para obtener municipios de un departamento
+     *
+     * @param string $department
+     * @return \CodeIgniter\HTTP\ResponseInterface
+     */
+    public function getMunicipalities(string $department = 'Antioquia')
+    {
+        $decodedDept = urldecode(trim($department));
+        $rateModel = new DeliveryRateModel();
+        $municipalities = $rateModel->getByDepartment($decodedDept);
+
+        $list = [];
+        foreach ($municipalities as $m) {
+            $hasRate = ($m->cost !== null && (int)$m->cost > 0);
+            $list[] = [
+                'id'             => $m->id,
+                'municipality'   => $m->municipality,
+                'cost'           => $hasRate ? (int)$m->cost : null,
+                'has_rate'       => $hasRate,
+                'formatted_cost' => $hasRate ? '$' . number_format($m->cost, 0, ',', '.') : 'Sin cobertura'
+            ];
+        }
+
+        return $this->response->setJSON([
+            'status'         => 'success',
+            'department'     => $decodedDept,
+            'municipalities' => $list
+        ]);
+    }
+
+    /**
+     * Endpoint AJAX para cotizar domicilio de forma segura y recalcular totales
+     *
+     * @return \CodeIgniter\HTTP\ResponseInterface
+     */
+    public function calculateShipping()
+    {
+        $cart = $this->session->get('cart') ?? [];
+        if (empty($cart)) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'El carrito está vacío.'
+            ]);
+        }
+
+        $department   = trim((string)$this->request->getPost('department'));
+        $municipality = trim((string)$this->request->getPost('municipality'));
+
+        if (empty($department) || empty($municipality)) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Debes seleccionar departamento y municipio.'
+            ]);
+        }
+
+        $rateModel = new DeliveryRateModel();
+        $rate = $rateModel->findRate($department, $municipality);
+
+        if (!$rate || $rate->cost === null || (int)$rate->cost <= 0) {
+            return $this->response->setJSON([
+                'status'         => 'no_rate',
+                'has_rate'       => false,
+                'department'     => $department,
+                'municipality'   => $municipality,
+                'message'        => 'El domicilio para ' . esc($municipality) . ' aún no está habilitado.'
+            ]);
+        }
+
+        $shippingCost = (int)$rate->cost;
+        $appliedCoupon = session()->get('applied_coupon') ?? null;
+        $discountService = new DiscountService();
+        $summary = $discountService->calculateSummary($cart, $appliedCoupon, (float)$shippingCost);
+
+        return $this->response->setJSON([
+            'status'         => 'success',
+            'has_rate'       => true,
+            'department'     => $rate->department,
+            'municipality'   => $rate->municipality,
+            'cost'           => $shippingCost,
+            'formatted_cost' => '$' . number_format($shippingCost, 0, ',', '.'),
+            'summary'        => $summary
+        ]);
     }
 
     public function process()
@@ -69,35 +159,45 @@ class Checkout extends BaseController
             'payment_method' => 'required'
         ];
 
-        if ($this->request->getPost('delivery_type') === 'domicilio') {
-            $rules['address'] = 'required';
-            $rules['delivery_zone_id'] = 'required|numeric';
+        $deliveryType = $this->request->getPost('delivery_type');
+
+        if ($deliveryType === 'domicilio') {
+            $rules['address']      = 'required';
+            $rules['department']   = 'required';
+            $rules['municipality'] = 'required';
         }
 
         if (!$this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $zoneModel      = new DeliveryZoneModel();
-        $orderModel     = new OrderModel();
-        $orderItemModel = new OrderItemModel();
-        $productModel   = new \App\Models\ProductModel();
-        $discountService = new \App\Libraries\DiscountService();
+        $rateModel       = new DeliveryRateModel();
+        $orderModel      = new OrderModel();
+        $orderItemModel  = new OrderItemModel();
+        $productModel    = new \App\Models\ProductModel();
+        $discountService = new DiscountService();
 
-        $deliveryCost = 0.0;
-        $zoneId = $this->request->getPost('delivery_zone_id');
-        if ($this->request->getPost('delivery_type') === 'domicilio' && $zoneId) {
-            $zone = $zoneModel->find($zoneId);
-            if ($zone) {
-                $deliveryCost = (float) $zone->cost;
+        $department   = trim((string)$this->request->getPost('department'));
+        $municipality = trim((string)$this->request->getPost('municipality'));
+        $deliveryCost = 0;
+
+        if ($deliveryType === 'domicilio') {
+            $rate = $rateModel->findRate($department, $municipality);
+
+            if (!$rate || $rate->cost === null || (int)$rate->cost <= 0) {
+                return redirect()->back()->withInput()->with('error', 'El domicilio para el municipio seleccionado (' . esc($municipality) . ') aún no está habilitado para entregas. Por favor selecciona otro municipio o comunícate con nosotros.');
             }
+
+            // Fijar tarifa exacta de base de datos como número entero COP (no confiar en JS)
+            $deliveryCost = (int)$rate->cost;
         }
 
         $appliedCoupon = session()->get('applied_coupon') ?? null;
-        // Centralized Server-Side Recalculation (Security Rule)
-        $summary = $discountService->calculateSummary($cart, $appliedCoupon, $deliveryCost);
+        // Recálculo centralizado en servidor (Regla de Seguridad 1.5)
+        $summary = $discountService->calculateSummary($cart, $appliedCoupon, (float)$deliveryCost);
 
-        $userId = session()->get('isLoggedIn') && session()->get('role') === 'customer' ? session()->get('user_id') : null;
+        $isLoggedIn = session()->get('isLoggedIn') || session()->get('is_logged_in');
+        $userId = ($isLoggedIn && session()->get('role') === 'customer') ? session()->get('user_id') : null;
         $orderNumber = 'DG-' . date('ymd') . '-' . strtoupper(substr(md5(uniqid()), 0, 5));
 
         // Puntos a ganar
@@ -120,14 +220,15 @@ class Checkout extends BaseController
             'whatsapp'              => trim((string)$this->request->getPost('whatsapp')),
             'customer_email'        => strtolower(trim((string)$this->request->getPost('customer_email'))),
             'address'               => trim((string)$this->request->getPost('address')),
+            'department'            => $deliveryType === 'domicilio' ? $department : 'Antioquia',
+            'city'                  => $deliveryType === 'domicilio' ? $municipality : 'Medellín',
             'neighborhood'          => trim((string)$this->request->getPost('neighborhood')),
-            'city'                  => trim((string)$this->request->getPost('city')) ?: 'Medellín',
             'delivery_instructions' => trim((string)$this->request->getPost('delivery_instructions')),
             'delivery_date'         => date('Y-m-d'),
             'delivery_time'         => '',
-            'delivery_type'         => $this->request->getPost('delivery_type'),
-            'delivery_zone_id'      => $zoneId ?: null,
-            'delivery_cost'         => $summary['delivery_cost'],
+            'delivery_type'         => $deliveryType,
+            'delivery_zone_id'      => null,
+            'delivery_cost'         => $deliveryCost, // Guardado histórico exacto en COP
             'coupon_code'           => $summary['coupon_code'],
             'coupon_discount'       => $summary['coupon_discount_total'],
             'discount_amount'       => $summary['product_discount_total'],
@@ -190,7 +291,6 @@ class Checkout extends BaseController
             $cModel = new \App\Models\CouponModel();
             $cModel->where('code', $couponCode)->set('used_count', 'used_count+1', false)->update();
 
-            $clModel = new \CodeIgniter\Model();
             $db->table('coupon_logs')->insert([
                 'coupon_id'  => $appliedCoupon['coupon']->id,
                 'user_id'    => $userId,
@@ -217,7 +317,7 @@ class Checkout extends BaseController
         \App\Models\NotificationModel::createNotification(
             'order',
             '🛍️ Nuevo Pedido #' . $orderNumber,
-            'Pedido por $' . number_format($summary['final_total'], 0, ',', '.') . ' registrado por ' . $orderData['customer_name'],
+            'Pedido por $' . number_format($summary['final_total'], 0, ',', '.') . ' registrado por ' . $orderData['customer_name'] . ' (' . ($orderData['city'] ?? 'Antioquia') . ')',
             base_url('admin/pedidos/ver/' . $orderId)
         );
 
@@ -226,9 +326,7 @@ class Checkout extends BaseController
             $createdOrder = $orderModel->find($orderId);
             $createdItems = $orderItemModel->where('order_id', $orderId)->findAll();
             if ($createdOrder && !empty($createdItems)) {
-                // 1. Correo de nueva compra a administradores (FASE 5)
                 \App\Libraries\EmailService::sendOrderNotificationToAdmins($createdOrder, $createdItems);
-                // 2. Correo de compra al cliente con enlace de seguimiento (FASE 4)
                 \App\Libraries\EmailService::sendOrderConfirmationToCustomer($createdOrder, $createdItems);
             }
         } catch (\Throwable $e) {

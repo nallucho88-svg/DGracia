@@ -26,10 +26,10 @@ class Database extends Config
      */
     public array $default = [
         'DSN'          => '',
-        'hostname'     => 'localhost',
-        'username'     => 'root',
-        'password'     => '',
-        'database'     => 'dulce_gracia',
+        'hostname'     => 'sql302.byethost6.com',
+        'username'     => 'b6_43044501',
+        'password'     => 'Medellin2026**',
+        'database'     => 'b6_43044501_dulce_gracia',
         'DBDriver'     => 'MySQLi',
         'DBPrefix'     => '',
         'pConnect'     => false,

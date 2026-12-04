@@ -40,7 +40,8 @@ class Shop extends BaseController
         }
 
         $userFavorites = [];
-        if (session()->get('is_logged_in')) {
+        $isLoggedIn = (session()->get('isLoggedIn') || session()->get('is_logged_in')) && session()->get('role') === 'customer';
+        if ($isLoggedIn) {
             $favoriteModel = new \App\Models\FavoriteModel();
             $userFavorites = array_column($favoriteModel->where('user_id', session()->get('user_id'))->findAll(), 'product_id');
             $userFavorites = array_map('intval', $userFavorites);
@@ -83,7 +84,8 @@ class Shop extends BaseController
         }
 
         $userFavorites = [];
-        if (session()->get('is_logged_in')) {
+        $isLoggedIn = (session()->get('isLoggedIn') || session()->get('is_logged_in')) && session()->get('role') === 'customer';
+        if ($isLoggedIn) {
             $favoriteModel = new \App\Models\FavoriteModel();
             $userFavorites = array_column($favoriteModel->where('user_id', session()->get('user_id'))->findAll(), 'product_id');
             $userFavorites = array_map('intval', $userFavorites);
@@ -120,8 +122,10 @@ class Shop extends BaseController
         $isLoyal = session()->get('is_loyal') ?? false;
         $product->discount_info = $this->discountService->calculateProductDiscount($product, $isLoyal);
 
+        $isLoggedIn = (session()->get('isLoggedIn') || session()->get('is_logged_in')) && session()->get('role') === 'customer';
+
         $isFavorite = false;
-        if (session()->get('is_logged_in')) {
+        if ($isLoggedIn) {
             $favoriteModel = new \App\Models\FavoriteModel();
             $isFav = $favoriteModel->where('user_id', session()->get('user_id'))
                                    ->where('product_id', $product->id)
@@ -141,14 +145,58 @@ class Shop extends BaseController
             ->orderBy('r.created_at', 'DESC')
             ->get()->getResultArray();
 
+        // Determinar permisos y estado de calificación para el cliente autenticado
+        $userPurchased      = false;
+        $canRate            = false;
+        $pendingOrderItemId = null;
+        $userLastRating     = null;
+
+        if ($isLoggedIn) {
+            $userId = (int) session()->get('user_id');
+            $deliveredPurchases = $db->table('order_items oi')
+                ->select('oi.id as order_item_id, oi.order_id, o.order_number, r.id as rating_id, r.rating, r.comment, r.created_at as rating_created_at')
+                ->join('orders o', 'o.id = oi.order_id')
+                ->join('ratings r', 'r.order_item_id = oi.id', 'left')
+                ->where('o.user_id', $userId)
+                ->where('oi.product_id', $product->id)
+                ->where('o.status', 'entregado')
+                ->orderBy('oi.id', 'DESC')
+                ->get()->getResultArray();
+
+            if (!empty($deliveredPurchases)) {
+                $userPurchased = true;
+                foreach ($deliveredPurchases as $itemRow) {
+                    if (empty($itemRow['rating_id'])) {
+                        // Existe una compra entregada no calificada
+                        $canRate = true;
+                        $pendingOrderItemId = (int)$itemRow['order_item_id'];
+                        break;
+                    }
+                }
+
+                // Obtener la última calificación realizada si ya calificó alguna compra
+                foreach ($deliveredPurchases as $itemRow) {
+                    if (!empty($itemRow['rating_id'])) {
+                        $userLastRating = $itemRow;
+                        break;
+                    }
+                }
+            }
+        }
+
         $data = [
-            'title'         => $product->name . ' | Dulce Gracia',
-            'product'       => $product,
-            'images'        => $images,
-            'category'      => $category,
-            'isFavorite'    => $isFavorite,
-            'ratingSummary' => $ratingSummary,
-            'reviews'       => $reviews
+            'title'              => $product->name . ' | Dulce Gracia',
+            'product'            => $product,
+            'images'             => $images,
+            'category'           => $category,
+            'isFavorite'         => $isFavorite,
+            'ratingSummary'      => $ratingSummary,
+            'reviews'            => $reviews,
+            'isLoggedIn'         => $isLoggedIn,
+            'userPurchased'      => $userPurchased,
+            'canRate'            => $canRate,
+            'pendingOrderItemId' => $pendingOrderItemId,
+            'userLastRating'     => $userLastRating
         ];
 
         return view('shop/detail', $data);

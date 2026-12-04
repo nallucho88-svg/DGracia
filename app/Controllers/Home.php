@@ -50,12 +50,25 @@ class Home extends BaseController
 
         $siteName = setting('site_name', 'Dulce Gracia');
 
+        // Sección Nosotros administrable dinámicamente
+        $cardModel        = new \App\Models\AboutCardModel();
+        $aboutCards       = $cardModel->getActiveCards();
+        $aboutTitle       = setting('about_title', '¿Quiénes somos?');
+        $aboutSubtitle    = setting('about_subtitle', 'Nuestra Historia');
+        $aboutDescription = setting('about_description', '<p class="text-muted lh-lg">Somos una pastelería artesanal con más de 10 años de experiencia creando postres únicos. Cada producto que sale de nuestras manos está hecho con ingredientes frescos y mucho amor.</p><p class="text-muted lh-lg">Desde nuestras tortas personalizadas para bodas y cumpleaños, hasta nuestros deliciosos postres del día, todo en <strong>Dulce Gracia</strong> está pensado para hacerte sonreír.</p>');
+        $aboutImage       = setting('about_image', 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?q=80&w=900&auto=format&fit=crop');
+
         $data = [
-            'title'           => 'Inicio | ' . $siteName,
-            'banners'         => $banners,
-            'modalPromo'      => $modalPromo,
-            'floatingPromos'  => $floatingPromos,
-            'featuredProducts'=> $featuredProducts,
+            'title'            => 'Inicio | ' . $siteName,
+            'banners'          => $banners,
+            'modalPromo'       => $modalPromo,
+            'floatingPromos'   => $floatingPromos,
+            'featuredProducts' => $featuredProducts,
+            'aboutTitle'       => $aboutTitle,
+            'aboutSubtitle'    => $aboutSubtitle,
+            'aboutDescription' => $aboutDescription,
+            'aboutImage'       => $aboutImage,
+            'aboutCards'       => $aboutCards,
         ];
         return view('home/index', $data);
     }
@@ -65,11 +78,18 @@ class Home extends BaseController
         $orderModel   = new \App\Models\OrderModel();
         $productModel = new \App\Models\ProductModel();
         $userModel    = new \App\Models\UserModel();
+        $cardModel    = new \App\Models\AboutCardModel();
 
         $deliveredOrdersCount = $orderModel->where('status', 'entregado')->countAllResults();
         $totalOrdersCount     = $orderModel->countAllResults();
         $activeProductsCount  = $productModel->where('status', 1)->countAllResults();
         $totalCustomersCount  = $userModel->where('role', 'customer')->countAllResults();
+
+        $aboutCards       = $cardModel->getActiveCards();
+        $aboutTitle       = setting('about_title', '¿Quiénes somos?');
+        $aboutSubtitle    = setting('about_subtitle', 'Nuestra Historia');
+        $aboutDescription = setting('about_description', '<p class="text-muted lh-lg">Somos una pastelería artesanal con más de 10 años de experiencia creando postres únicos. Cada producto que sale de nuestras manos está hecho con ingredientes frescos y mucho amor.</p><p class="text-muted lh-lg">Desde nuestras tortas personalizadas para bodas y cumpleaños, hasta nuestros deliciosos postres del día, todo en <strong>Dulce Gracia</strong> está pensado para hacerte sonreír.</p>');
+        $aboutImage       = setting('about_image', 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?q=80&w=900&auto=format&fit=crop');
 
         $data = [
             'title'                => 'Nosotros | ' . setting('site_name', 'Dulce Gracia'),
@@ -77,6 +97,11 @@ class Home extends BaseController
             'totalOrdersCount'     => $totalOrdersCount,
             'activeProductsCount'  => $activeProductsCount,
             'totalCustomersCount'  => $totalCustomersCount,
+            'aboutTitle'           => $aboutTitle,
+            'aboutSubtitle'        => $aboutSubtitle,
+            'aboutDescription'     => $aboutDescription,
+            'aboutImage'           => $aboutImage,
+            'aboutCards'           => $aboutCards,
         ];
 
         return view('home/about', $data);

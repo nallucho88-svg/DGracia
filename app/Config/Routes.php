@@ -29,6 +29,8 @@ $routes->post('carrito/eliminar', 'Cart::remove');
 $routes->post('carrito/aplicar-cupon', 'Cart::applyCoupon');
 
 $routes->get('checkout', 'Checkout::index');
+$routes->get('checkout/municipios/(:segment)', 'Checkout::getMunicipalities/$1');
+$routes->post('checkout/calcular-domicilio', 'Checkout::calculateShipping');
 $routes->post('checkout/procesar', 'Checkout::process');
 $routes->get('pedido/confirmacion/(:segment)', 'Checkout::success/$1');
 
@@ -111,6 +113,14 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin', 'filter' => 'ad
     // Banners
     $routes->match(['GET', 'POST'], 'banners', 'Banners::index');
     $routes->get('banners/eliminar/(:num)', 'Banners::delete/$1');
+    
+    // Administrar Sección Nosotros
+    $routes->get('nosotros', 'About::index');
+    $routes->post('nosotros/general', 'About::updateGeneral');
+    $routes->post('nosotros/tarjetas/guardar', 'About::saveCard');
+    $routes->get('nosotros/tarjetas/toggle/(:num)', 'About::toggleCard/$1');
+    $routes->get('nosotros/tarjetas/eliminar/(:num)', 'About::deleteCard/$1');
+    $routes->post('nosotros/tarjetas/orden', 'About::updateOrder');
     
     // Valoraciones / Reseñas
     $routes->get('valoraciones', 'Ratings::index');

@@ -24,21 +24,7 @@
         <?php $productCount = 0; ?>
         <?php foreach($products as $p): ?>
             
-            <?php 
-                // Insertar banner intermedio cada 6 productos
-                if($productCount > 0 && $productCount % 6 == 0): 
-            ?>
-            <div class="col-12 my-4">
-                <div class="card bg-dark text-white border-0 rounded-4 overflow-hidden shadow-sm" style="height: 200px;">
-                    <img src="https://images.unsplash.com/photo-1514056052883-d017fddd0426?q=80&w=1200&auto=format&fit=crop" class="card-img h-100" style="object-fit: cover; opacity: 0.6;" alt="Banner promocional">
-                    <div class="card-img-overlay d-flex flex-column justify-content-center align-items-center text-center">
-                        <h3 class="card-title" style="font-family: var(--font-heading);">El sabor de la felicidad</h3>
-                        <p class="card-text">Pide con anticipación para tus eventos especiales.</p>
-                        <a href="<?= base_url('contacto') ?>" class="btn btn-dg-accent px-4 rounded-pill">Contáctanos</a>
-                    </div>
-                </div>
-            </div>
-            <?php endif; ?>
+            
 
             <!-- Tarjeta de Producto -->
             <div class="col-lg-3 col-md-4 col-sm-6">

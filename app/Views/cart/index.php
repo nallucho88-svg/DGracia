@@ -119,9 +119,17 @@
                         <span class="text-muted small text-end">Se calculará en el checkout</span>
                     </div>
                     
-                    <div class="d-flex justify-content-between mb-4">
+                    <div class="d-flex justify-content-between mb-3">
                         <span class="fw-bold fs-5">TOTAL ESTIMADO:</span>
                         <span class="fw-bold fs-5" style="color: var(--dg-primary);" id="cart-total-final"><?= $summary['formatted']['final_total'] ?></span>
+                    </div>
+
+                    <!-- Mensaje Informativo de Cobertura de Envíos -->
+                    <div class="cart-shipping-notice text-center mb-3 py-2 px-3 rounded-pill bg-white border border-light-subtle shadow-sm">
+                        <span class="text-secondary small fw-semibold d-inline-flex align-items-center justify-content-center">
+                            <i class="fas fa-map-marker-alt text-danger me-2"></i>
+                            <span>Envíos solo en la zona metropolitana</span>
+                        </span>
                     </div>
                     
                     <a href="<?= base_url('checkout') ?>" class="btn btn-dg-primary btn-lg w-100 rounded-pill mb-2">

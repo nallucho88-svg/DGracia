@@ -87,9 +87,10 @@ $xShareUrl  = "https://x.com/intent/tweet?text=" . urlencode($xMessage);
             </div>
 
             <!-- Promedio de Valoraciones -->
+            <div id="topRatingSummaryContainer">
             <?php if (!empty($ratingSummary) && $ratingSummary['total'] > 0): ?>
                 <div class="d-flex align-items-center gap-2 mb-3">
-                    <div class="text-warning fs-5">
+                    <div class="text-warning fs-5 top-stars-container">
                         <?php 
                             $avg = $ratingSummary['average'];
                             for ($st = 1; $st <= 5; $st++) {
@@ -97,12 +98,13 @@ $xShareUrl  = "https://x.com/intent/tweet?text=" . urlencode($xMessage);
                             }
                         ?>
                     </div>
-                    <span class="fw-bold fs-5 text-dark"><?= $ratingSummary['average'] ?></span>
-                    <span class="text-muted small">(Basado en <?= $ratingSummary['total'] ?> <?= $ratingSummary['total'] == 1 ? 'valoración' : 'valoraciones' ?>)</span>
+                    <span class="fw-bold fs-5 text-dark" id="topAvgNumber"><?= $ratingSummary['average'] ?></span>
+                    <span class="text-muted small" id="topTotalCount">(Basado en <?= $ratingSummary['total'] ?> <?= $ratingSummary['total'] == 1 ? 'valoración' : 'valoraciones' ?>)</span>
                 </div>
             <?php else: ?>
                 <div class="text-muted small mb-3"><i class="far fa-star me-1 text-warning"></i>Sin valoraciones aún</div>
             <?php endif; ?>
+            </div>
             
             <!-- Descuento y Precios -->
             <?php if ($hasDiscount): ?>
@@ -198,45 +200,122 @@ $xShareUrl  = "https://x.com/intent/tweet?text=" . urlencode($xMessage);
     ═══════════════════════════════════════════════════════════ -->
     <div class="row mt-5 pt-4 border-top">
         <div class="col-12 mb-4">
-            <h3 class="fw-bold" style="font-family: var(--font-heading); color: var(--dg-primary);">Opiniones de Clientes</h3>
+            <h3 class="fw-bold" style="font-family: var(--font-heading); color: var(--dg-primary);">Opiniones y Calificaciones</h3>
         </div>
 
-        <?php if (!empty($ratingSummary) && $ratingSummary['total'] > 0): ?>
-            <div class="col-md-4 mb-4">
-                <div class="card border-0 bg-light rounded-4 p-4 text-center h-100 shadow-sm">
-                    <h1 class="display-3 fw-bold text-dark mb-0"><?= number_format($ratingSummary['average'], 1) ?></h1>
-                    <div class="text-warning fs-4 mb-2">
-                        <?php 
-                            for ($st = 1; $st <= 5; $st++) {
-                                echo ($st <= floor($ratingSummary['average'])) ? '<i class="fas fa-star"></i>' : (($st - $ratingSummary['average'] < 1) ? '<i class="fas fa-star-half-alt"></i>' : '<i class="far fa-star"></i>');
-                            }
-                        ?>
-                    </div>
-                    <small class="text-muted fw-bold">Basado en <?= $ratingSummary['total'] ?> valoraciones</small>
-
-                    <!-- Desglose de Distribución -->
-                    <div class="mt-4 text-start">
-                        <?php for ($st = 5; $st >= 1; $st--): ?>
-                            <?php 
-                                $cnt = $ratingSummary['distribution'][$st] ?? 0;
-                                $pct = $ratingSummary['total'] > 0 ? round(($cnt / $ratingSummary['total']) * 100) : 0;
-                            ?>
-                            <div class="d-flex align-items-center gap-2 mb-2 small">
-                                <span class="fw-bold" style="width: 30px;"><?= $st ?> ★</span>
-                                <div class="progress flex-grow-1" style="height: 8px;">
-                                    <div class="progress-bar bg-warning" role="progressbar" style="width: <?= $pct ?>%;" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100"></div>
-                                </div>
-                                <span class="text-muted" style="width: 30px; text-align: right;"><?= $cnt ?></span>
-                            </div>
-                        <?php endfor; ?>
+        <!-- Bloque de Calificación del Cliente -->
+        <div class="col-12 mb-4" id="customerRatingActionBlock">
+            <?php if (!$isLoggedIn): ?>
+                <div class="card border-0 bg-light rounded-4 p-4 text-center shadow-sm">
+                    <i class="fas fa-star-half-alt fa-2x text-warning mb-2"></i>
+                    <h5 class="fw-bold mb-1">¿Compraste este producto?</h5>
+                    <p class="text-muted small mb-3">Inicia sesión con tu cuenta de cliente para compartir tu calificación y experiencia.</p>
+                    <div>
+                        <a href="<?= base_url('login') ?>" class="btn btn-outline-primary rounded-pill px-4 fw-bold">
+                            <i class="fas fa-sign-in-alt me-1"></i> Iniciar Sesión para Calificar
+                        </a>
                     </div>
                 </div>
-            </div>
+            <?php elseif (!$userPurchased): ?>
+                <div class="card border-0 bg-light rounded-4 p-3 text-center shadow-sm">
+                    <p class="text-muted small mb-0"><i class="fas fa-info-circle text-primary me-2"></i>Solo los clientes que hayan comprado y recibido este producto pueden dejar una valoración.</p>
+                </div>
+            <?php elseif ($canRate): ?>
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border-top border-4 border-warning" id="ratingFormCard">
+                    <h5 class="fw-bold mb-1" style="color: var(--dg-primary);"><i class="fas fa-star text-warning me-2"></i>Califica tu compra de este producto</h5>
+                    <p class="text-muted small mb-3">Tu opinión ayuda a otros amantes de los postres. Puedes calificar cada compra entregada que realices.</p>
+                    
+                    <form id="productRatingForm">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="product_id" value="<?= $product->id ?>">
+                        <input type="hidden" name="order_item_id" value="<?= $pendingOrderItemId ?>">
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted mb-1">Tu puntuación *</label>
+                            <div class="d-flex align-items-center gap-2" id="detailStarPicker">
+                                <div class="text-warning fs-3" style="cursor: pointer;">
+                                    <i class="fas fa-star star-item" data-val="1"></i>
+                                    <i class="fas fa-star star-item" data-val="2"></i>
+                                    <i class="fas fa-star star-item" data-val="3"></i>
+                                    <i class="fas fa-star star-item" data-val="4"></i>
+                                    <i class="fas fa-star star-item" data-val="5"></i>
+                                </div>
+                                <span class="ms-2 fw-bold text-dark fs-6" id="starLabelText">5 de 5 estrellas</span>
+                                <input type="hidden" name="rating" id="ratingValueInput" value="5">
+                            </div>
+                        </div>
 
-            <div class="col-md-8 mb-4">
-                <div class="d-flex flex-column gap-3">
+                        <div class="mb-3">
+                            <label for="ratingCommentInput" class="form-label small fw-bold text-muted mb-1">Comentario u opinión (Opcional)</label>
+                            <textarea class="form-control rounded-3" id="ratingCommentInput" name="comment" rows="2" placeholder="Cuéntanos qué te pareció el sabor, textura y presentación..."></textarea>
+                        </div>
+
+                        <div class="d-flex justify-content-end">
+                            <button type="submit" class="btn btn-dg-primary rounded-pill px-4 fw-bold" id="btnSubmitRating">
+                                <i class="fas fa-paper-plane me-1"></i> Publicar Calificación
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            <?php else: ?>
+                <div class="card border-0 bg-light rounded-4 p-3 shadow-sm" id="alreadyRatedCard">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-success rounded-pill px-3 py-2"><i class="fas fa-check-circle me-1"></i>Ya calificaste tu compra</span>
+                            <?php if (!empty($userLastRating)): ?>
+                                <span class="text-warning small">
+                                    <?php for($st = 1; $st <= 5; $st++): ?>
+                                        <i class="<?= $st <= ($userLastRating['rating'] ?? 5) ? 'fas' : 'far' ?> fa-star"></i>
+                                    <?php endfor; ?>
+                                </span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!empty($userLastRating['comment'])): ?>
+                            <div class="w-100 fst-italic text-secondary small mt-1">"<?= esc($userLastRating['comment']) ?>"</div>
+                        <?php endif; ?>
+                    </div>
+                    <small class="text-muted mt-2 d-block"><i class="fas fa-info-circle me-1"></i>Si compras este producto nuevamente en otro pedido, podrás calificar tu nueva compra una vez que sea entregada.</small>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <div class="col-md-4 mb-4" id="ratingDistributionContainer" style="<?= empty($ratingSummary['total']) ? 'display:none;' : '' ?>">
+            <div class="card border-0 bg-light rounded-4 p-4 text-center h-100 shadow-sm">
+                <h1 class="display-3 fw-bold text-dark mb-0" id="mainAvgScore"><?= number_format($ratingSummary['average'] ?? 0, 1) ?></h1>
+                <div class="text-warning fs-4 mb-2" id="mainStarsAverage">
+                    <?php 
+                        $currAvg = $ratingSummary['average'] ?? 0;
+                        for ($st = 1; $st <= 5; $st++) {
+                            echo ($st <= floor($currAvg)) ? '<i class="fas fa-star"></i>' : (($st - $currAvg < 1) ? '<i class="fas fa-star-half-alt"></i>' : '<i class="far fa-star"></i>');
+                        }
+                    ?>
+                </div>
+                <small class="text-muted fw-bold" id="mainTotalReviewsText">Basado en <?= $ratingSummary['total'] ?? 0 ?> <?= ($ratingSummary['total'] ?? 0) == 1 ? 'valoración' : 'valoraciones' ?></small>
+
+                <!-- Desglose de Distribución -->
+                <div class="mt-4 text-start">
+                    <?php for ($st = 5; $st >= 1; $st--): ?>
+                        <?php 
+                            $cnt = $ratingSummary['distribution'][$st] ?? 0;
+                            $pct = ($ratingSummary['total'] ?? 0) > 0 ? round(($cnt / $ratingSummary['total']) * 100) : 0;
+                        ?>
+                        <div class="d-flex align-items-center gap-2 mb-2 small">
+                            <span class="fw-bold" style="width: 30px;"><?= $st ?> ★</span>
+                            <div class="progress flex-grow-1" style="height: 8px;">
+                                <div class="progress-bar bg-warning" id="dist-bar-<?= $st ?>" role="progressbar" style="width: <?= $pct ?>%;" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                            <span class="text-muted" id="dist-cnt-<?= $st ?>" style="width: 30px; text-align: right;"><?= $cnt ?></span>
+                        </div>
+                    <?php endfor; ?>
+                </div>
+            </div>
+        </div>
+
+        <div class="<?= empty($ratingSummary['total']) ? 'col-12' : 'col-md-8' ?> mb-4" id="reviewsMainColumn">
+            <div class="d-flex flex-column gap-3" id="reviewsListContainer">
+                <?php if (!empty($reviews)): ?>
                     <?php foreach ($reviews as $rev): ?>
-                        <div class="card border-0 shadow-sm rounded-4 p-3">
+                        <div class="card border-0 shadow-sm rounded-4 p-3 review-card-item">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-flex align-items-center justify-content-center" style="width:40px; height:40px;">
@@ -258,14 +337,14 @@ $xShareUrl  = "https://x.com/intent/tweet?text=" . urlencode($xMessage);
                             <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
-                </div>
+                <?php else: ?>
+                    <div class="col-12 text-center py-4 bg-light rounded-4" id="noReviewsPlaceholder">
+                        <i class="far fa-comments fa-3x text-muted mb-3 opacity-50"></i>
+                        <p class="text-muted mb-0">Este producto aún no tiene valoraciones. ¡Sé el primero en comprarlo y dejar tu opinión!</p>
+                    </div>
+                <?php endif; ?>
             </div>
-        <?php else: ?>
-            <div class="col-12 text-center py-4 bg-light rounded-4">
-                <i class="far fa-comments fa-3x text-muted mb-3 opacity-50"></i>
-                <p class="text-muted mb-0">Este producto aún no tiene valoraciones. ¡Sé el primero en comprarlo y dejar tu opinión!</p>
-            </div>
-        <?php endif; ?>
+        </div>
     </div>
 </div>
 
@@ -367,6 +446,241 @@ $xShareUrl  = "https://x.com/intent/tweet?text=" . urlencode($xMessage);
                 }
             }
         });
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // INTERACTIVIDAD DE VALORACIÓN / CALIFICACIÓN DE PRODUCTO
+    // ══════════════════════════════════════════════════════════
+    const starPicker = document.getElementById('detailStarPicker');
+    if (starPicker) {
+        const starItems = starPicker.querySelectorAll('.star-item');
+        const ratingInput = document.getElementById('ratingValueInput');
+        const labelText = document.getElementById('starLabelText');
+        const labels = {
+            1: '1 de 5 (Muy malo)',
+            2: '2 de 5 (Regular)',
+            3: '3 de 5 (Bueno)',
+            4: '4 de 5 (Muy bueno)',
+            5: '5 de 5 (¡Excelente!)'
+        };
+
+        function setStars(val) {
+            ratingInput.value = val;
+            labelText.innerText = labels[val] || (val + ' de 5');
+            starItems.forEach(star => {
+                const sVal = parseInt(star.getAttribute('data-val'), 10);
+                if (sVal <= val) {
+                    star.classList.remove('far');
+                    star.classList.add('fas');
+                } else {
+                    star.classList.remove('fas');
+                    star.classList.add('far');
+                }
+            });
+        }
+
+        starItems.forEach(star => {
+            star.addEventListener('click', function() {
+                const val = parseInt(this.getAttribute('data-val'), 10);
+                setStars(val);
+            });
+            star.addEventListener('mouseenter', function() {
+                const val = parseInt(this.getAttribute('data-val'), 10);
+                starItems.forEach(s => {
+                    const sVal = parseInt(s.getAttribute('data-val'), 10);
+                    if (sVal <= val) {
+                        s.classList.remove('far');
+                        s.classList.add('fas');
+                    } else {
+                        s.classList.remove('fas');
+                        s.classList.add('far');
+                    }
+                });
+            });
+        });
+
+        starPicker.addEventListener('mouseleave', function() {
+            setStars(parseInt(ratingInput.value, 10));
+        });
+    }
+
+    // Envío seguro AJAX de la calificación
+    const ratingForm = document.getElementById('productRatingForm');
+    if (ratingForm) {
+        ratingForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const submitBtn = document.getElementById('btnSubmitRating');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Publicando...';
+
+            const formData = new FormData(this);
+
+            fetch(baseUrl + 'valoracion/guardar', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (typeof Toastify === 'function') {
+                        Toastify({
+                            text: "⭐ " + data.message,
+                            duration: 4000,
+                            gravity: "top",
+                            position: "center",
+                            style: { background: "#198754", borderRadius: "30px", fontWeight: "bold" }
+                        }).showToast();
+                    } else {
+                        alert(data.message);
+                    }
+
+                    // 1. Reemplazar formulario por tarjeta de confirmación
+                    const actionBlock = document.getElementById('customerRatingActionBlock');
+                    if (actionBlock) {
+                        actionBlock.innerHTML = `
+                            <div class="card border-0 bg-light rounded-4 p-3 shadow-sm animate__animated animate__fadeIn">
+                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-success rounded-pill px-3 py-2"><i class="fas fa-check-circle me-1"></i>Ya calificaste tu compra</span>
+                                        <span class="text-warning small">${generateStarsHtml(data.rating)}</span>
+                                    </div>
+                                    <small class="text-muted">${data.date || 'Hoy'}</small>
+                                </div>
+                                ${data.comment ? `<div class="w-100 fst-italic text-secondary small mt-1">"${escapeHtml(data.comment)}"</div>` : ''}
+                                <small class="text-muted mt-2 d-block"><i class="fas fa-info-circle me-1"></i>Si compras este producto nuevamente en otro pedido, podrás calificar tu nueva compra una vez que sea entregada.</small>
+                            </div>
+                        `;
+                    }
+
+                    // 2. Insertar nueva reseña en la lista de reseñas
+                    const reviewsContainer = document.getElementById('reviewsListContainer');
+                    const noReviews = document.getElementById('noReviewsPlaceholder');
+                    if (noReviews) noReviews.remove();
+
+                    if (reviewsContainer) {
+                        const newReviewCard = document.createElement('div');
+                        newReviewCard.className = 'card border-0 shadow-sm rounded-4 p-3 review-card-item animate__animated animate__fadeInDown';
+                        newReviewCard.innerHTML = `
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-flex align-items-center justify-content-center" style="width:40px; height:40px;">
+                                        ${escapeHtml((data.customer_name || 'C').charAt(0).toUpperCase())}
+                                    </div>
+                                    <div>
+                                        <div class="fw-bold text-dark mb-0">${escapeHtml(data.customer_name || 'Cliente')}</div>
+                                        <small class="text-muted" style="font-size: 11px;">${data.date || 'Hoy'}</small>
+                                    </div>
+                                </div>
+                                <div class="text-warning small">
+                                    ${generateStarsHtml(data.rating)}
+                                </div>
+                            </div>
+                            ${data.comment ? `<p class="mb-0 text-secondary fst-italic">"${escapeHtml(data.comment)}"</p>` : ''}
+                        `;
+                        reviewsContainer.prepend(newReviewCard);
+                    }
+
+                    // 3. Actualizar resumen y estadísticas visuales
+                    if (data.summary) {
+                        const topAvg = document.getElementById('topAvgNumber');
+                        const topCount = document.getElementById('topTotalCount');
+                        const mainAvg = document.getElementById('mainAvgScore');
+                        const mainCount = document.getElementById('mainTotalReviewsText');
+                        const mainStars = document.getElementById('mainStarsAverage');
+                        const topSummaryCont = document.getElementById('topRatingSummaryContainer');
+                        const distCont = document.getElementById('ratingDistributionContainer');
+                        const reviewsCol = document.getElementById('reviewsMainColumn');
+
+                        if (topAvg) topAvg.innerText = data.summary.average;
+                        if (topCount) topCount.innerText = `(Basado en ${data.summary.total} ${data.summary.total === 1 ? 'valoración' : 'valoraciones'})`;
+                        if (mainAvg) mainAvg.innerText = Number(data.summary.average).toFixed(1);
+                        if (mainCount) mainCount.innerText = `Basado en ${data.summary.total} ${data.summary.total === 1 ? 'valoración' : 'valoraciones'}`;
+                        if (mainStars) mainStars.innerHTML = generateStarsHtml(data.summary.average);
+                        if (distCont) distCont.style.display = 'block';
+                        if (reviewsCol) {
+                            reviewsCol.className = 'col-md-8 mb-4';
+                        }
+
+                        // Actualizar barras
+                        if (data.summary.distribution) {
+                            for (let s = 1; s <= 5; s++) {
+                                const cnt = data.summary.distribution[s] || 0;
+                                const pct = data.summary.total > 0 ? Math.round((cnt / data.summary.total) * 100) : 0;
+                                const bar = document.getElementById('dist-bar-' + s);
+                                const cntEl = document.getElementById('dist-cnt-' + s);
+                                if (bar) { bar.style.width = pct + '%'; bar.setAttribute('aria-valuenow', pct); }
+                                if (cntEl) { cntEl.innerText = cnt; }
+                            }
+                        }
+                    }
+                } else if (data.status === 'unauthorized') {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Sesión Requerida',
+                            text: data.message || 'Debes iniciar sesión para calificar.',
+                            showCancelButton: true,
+                            confirmButtonText: 'Iniciar Sesión',
+                            cancelButtonText: 'Cancelar'
+                        }).then((result) => {
+                            if (result.isConfirmed) {
+                                window.location.href = data.login_url || (baseUrl + 'login');
+                            }
+                        });
+                    } else {
+                        alert(data.message);
+                        window.location.href = data.login_url || (baseUrl + 'login');
+                    }
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Publicar Calificación';
+                } else {
+                    if (typeof Toastify === 'function') {
+                        Toastify({
+                            text: "⚠️ " + data.message,
+                            duration: 4000,
+                            gravity: "top",
+                            position: "center",
+                            style: { background: "#dc3545", borderRadius: "30px" }
+                        }).showToast();
+                    } else {
+                        alert(data.message);
+                    }
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Publicar Calificación';
+                }
+            })
+            .catch(() => {
+                alert('Ocurrió un error al procesar tu solicitud. Por favor intenta nuevamente.');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Publicar Calificación';
+            });
+        });
+    }
+
+    function generateStarsHtml(val) {
+        let html = '';
+        for (let i = 1; i <= 5; i++) {
+            if (i <= Math.floor(val)) {
+                html += '<i class="fas fa-star"></i> ';
+            } else if (i - val < 1 && i - val > 0) {
+                html += '<i class="fas fa-star-half-alt"></i> ';
+            } else {
+                html += '<i class="far fa-star"></i> ';
+            }
+        }
+        return html.trim();
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
     }
 </script>
 <?= $this->endSection() ?>

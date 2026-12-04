@@ -358,6 +358,51 @@ $heroSub   = setting('hero_subtitle', 'Endulzamos tus momentos más especiales c
     </div>
 </section>
 
+<!-- ===== SECCIÓN NOSOTROS — Administrable desde el Panel ===== -->
+<section class="py-5 bg-light my-5" id="seccion-nosotros">
+    <div class="container py-2">
+        <div class="text-center mb-5">
+            <span class="badge bg-warning bg-opacity-25 text-dark rounded-pill px-3 py-2 fw-bold text-uppercase mb-2"><?= esc($aboutSubtitle ?: 'Nuestra Historia') ?></span>
+            <h2 class="section-heading d-block"><?= esc($aboutTitle ?: '¿Quiénes somos?') ?></h2>
+        </div>
+
+        <div class="row align-items-center g-5 mb-5">
+            <div class="col-lg-6">
+                <div class="position-relative">
+                    <img src="<?= esc($aboutImage) ?>" 
+                         class="img-fluid rounded-4 shadow-lg w-100" 
+                         style="max-height: 440px; object-fit: cover;"
+                         alt="<?= esc($aboutTitle ?: 'Nosotros - Dulce Gracia') ?>"
+                         loading="lazy">
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="about-description-text lh-lg mb-4 text-secondary">
+                    <?= $aboutDescription ?>
+                </div>
+                <a href="<?= base_url('nosotros') ?>" class="btn btn-dg-primary rounded-pill px-4 py-2 fw-bold">
+                    <i class="fas fa-heart me-1"></i> Conoce Más de Nuestra Historia
+                </a>
+            </div>
+        </div>
+
+        <!-- Tarjetas Activas Ordenadas -->
+        <?php if (!empty($aboutCards)): ?>
+        <div class="row g-4 text-center justify-content-center">
+            <?php foreach ($aboutCards as $card): ?>
+                <div class="col-md-4 col-sm-6">
+                    <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
+                        <i class="<?= esc($card->icon) ?> fa-3x mb-3" style="color: var(--dg-primary);"></i>
+                        <h5 class="fw-bold text-dark"><?= esc($card->title) ?></h5>
+                        <p class="text-muted small mb-0"><?= esc($card->description) ?></p>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+    </div>
+</section>
+
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

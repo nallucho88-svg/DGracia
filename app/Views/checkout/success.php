@@ -110,7 +110,7 @@
                                             <small class="fst-italic text-muted d-block mt-1">"<?= esc($it->rating->comment) ?>"</small>
                                         <?php endif; ?>
                                     </div>
-                                <?php elseif (session()->get('is_logged_in')): ?>
+                                <?php elseif (session()->get('isLoggedIn') || session()->get('is_logged_in')): ?>
                                     <form action="<?= base_url('valoracion/guardar') ?>" method="POST" class="form-rating-ajax d-flex flex-column gap-2">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="order_item_id" value="<?= $it->id ?>">

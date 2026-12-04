@@ -235,19 +235,27 @@ class CustomerAccount extends BaseController
     }
 
     /**
-     * Guardar Valoración de Producto (1 por compra)
+     * Guardar Valoración de Producto (Permite una por cada compra entregada)
      */
     public function saveRating()
     {
+        $isLoggedIn = session()->get('isLoggedIn') || session()->get('is_logged_in');
         $userId = session()->get('user_id');
-        if (!$userId) {
+        $role = session()->get('role');
+
+        if (!$isLoggedIn || !$userId || $role !== 'customer') {
             if ($this->request->isAJAX()) {
-                return $this->response->setJSON(['status' => 'error', 'message' => 'Debes iniciar sesión para calificar.']);
+                return $this->response->setStatusCode(401)->setJSON([
+                    'status'    => 'unauthorized',
+                    'message'   => 'Debes iniciar sesión con tu cuenta de cliente para calificar.',
+                    'login_url' => base_url('login')
+                ]);
             }
             return redirect()->to(base_url('login'))->with('error', 'Debes iniciar sesión para calificar.');
         }
 
         $orderItemId = (int) $this->request->getPost('order_item_id');
+        $productId   = (int) $this->request->getPost('product_id');
         $ratingVal   = (int) $this->request->getPost('rating');
         $comment     = trim((string) $this->request->getPost('comment'));
 
@@ -261,6 +269,62 @@ class CustomerAccount extends BaseController
         $orderItemModel = new \App\Models\OrderItemModel();
         $orderModel     = new \App\Models\OrderModel();
         $ratingModel    = new \App\Models\RatingModel();
+        $db             = \Config\Database::connect();
+
+        // Si no se envió order_item_id directamente, buscar la compra entregada pendiente de calificar
+        if (!$orderItemId && $productId) {
+            $unrated = $db->table('order_items oi')
+                ->select('oi.id')
+                ->join('orders o', 'o.id = oi.order_id')
+                ->join('ratings r', 'r.order_item_id = oi.id', 'left')
+                ->where('o.user_id', $userId)
+                ->where('oi.product_id', $productId)
+                ->where('o.status', 'entregado')
+                ->where('r.id IS NULL')
+                ->orderBy('oi.id', 'DESC')
+                ->get()->getRow();
+
+            if ($unrated) {
+                $orderItemId = (int)$unrated->id;
+            }
+        }
+
+        if (!$orderItemId) {
+            // Diagnosticar por qué no se puede calificar
+            $targetProdId = $productId;
+            $anyOrder = $db->table('order_items oi')
+                ->join('orders o', 'o.id = oi.order_id')
+                ->where('o.user_id', $userId)
+                ->where('oi.product_id', $targetProdId)
+                ->countAllResults();
+
+            if ($anyOrder === 0) {
+                $msg = 'Solo puedes calificar productos que hayas comprado en Dulce Gracia.';
+                return $this->request->isAJAX() 
+                    ? $this->response->setJSON(['status' => 'not_purchased', 'message' => $msg]) 
+                    : redirect()->back()->with('error', $msg);
+            }
+
+            $deliveredOrder = $db->table('order_items oi')
+                ->join('orders o', 'o.id = oi.order_id')
+                ->where('o.user_id', $userId)
+                ->where('oi.product_id', $targetProdId)
+                ->where('o.status', 'entregado')
+                ->countAllResults();
+
+            if ($deliveredOrder === 0) {
+                $msg = 'Solo podrás calificar este producto una vez que tu pedido haya sido entregado.';
+                return $this->request->isAJAX() 
+                    ? $this->response->setJSON(['status' => 'not_delivered', 'message' => $msg]) 
+                    : redirect()->back()->with('error', $msg);
+            }
+
+            // Ya calificó todas sus compras de este producto
+            $msg = 'Ya registraste una calificación para tu compra. Si compras este producto nuevamente, podrás calificar tu nueva compra.';
+            return $this->request->isAJAX() 
+                ? $this->response->setJSON(['status' => 'already_rated', 'message' => $msg]) 
+                : redirect()->back()->with('error', $msg);
+        }
 
         $item = $orderItemModel->find($orderItemId);
         if (!$item) {
@@ -278,41 +342,56 @@ class CustomerAccount extends BaseController
                 : redirect()->back()->with('error', $msg);
         }
 
-        // Verificar si ya tiene valoración para esta compra específica
-        $existing = $ratingModel->where('order_item_id', $orderItemId)->first();
-        if ($existing) {
-            $msg = 'Ya calificaste este producto para esta compra.';
+        if ($order->status !== 'entregado') {
+            $msg = 'Solo puedes calificar productos cuyo pedido ya haya sido entregado.';
             return $this->request->isAJAX() 
                 ? $this->response->setJSON(['status' => 'error', 'message' => $msg]) 
                 : redirect()->back()->with('error', $msg);
         }
 
+        // Verificar si ya tiene valoración para este ítem de compra específico
+        $existing = $ratingModel->where('order_item_id', $orderItemId)->first();
+        if ($existing) {
+            $msg = 'Ya calificaste este producto para esta compra. Si realizas un nuevo pedido podrás calificar la nueva compra.';
+            return $this->request->isAJAX() 
+                ? $this->response->setJSON(['status' => 'already_rated', 'message' => $msg]) 
+                : redirect()->back()->with('error', $msg);
+        }
+
         // Insertar valoración
+        $cleanComment = esc(strip_tags($comment));
         $ratingModel->insert([
             'user_id'       => $userId,
             'order_id'      => $order->id,
             'order_item_id' => $item->id,
             'product_id'    => $item->product_id,
             'rating'        => $ratingVal,
-            'comment'       => esc(strip_tags($comment)),
+            'comment'       => $cleanComment,
             'status'        => 'visible'
         ]);
 
-        // Crear notificación para administradores (FASE 7)
+        // Crear notificación para administradores
         \App\Models\NotificationModel::createNotification(
             'rating',
             '⭐ Nueva valoración (' . $ratingVal . '★)',
-            'Nuevo comentario en ' . $item->product_name . (!empty($comment) ? ': "' . mb_strimwidth(strip_tags($comment), 0, 45, '...') . '"' : ''),
+            'Nuevo comentario en ' . $item->product_name . (!empty($cleanComment) ? ': "' . mb_strimwidth($cleanComment, 0, 45, '...') . '"' : ''),
             base_url('admin/valoraciones')
         );
+
+        $newSummary = $ratingModel->getProductRatingSummary((int)$item->product_id);
+        $userName = session()->get('name') ?? 'Cliente';
 
         $successMsg = '¡Muchas gracias por calificar tu producto!';
 
         if ($this->request->isAJAX()) {
             return $this->response->setJSON([
-                'status'  => 'success',
-                'message' => $successMsg,
-                'rating'  => $ratingVal
+                'status'        => 'success',
+                'message'       => $successMsg,
+                'rating'        => $ratingVal,
+                'comment'       => $cleanComment,
+                'customer_name' => esc($userName),
+                'date'          => date('d/m/Y'),
+                'summary'       => $newSummary
             ]);
         }
 

@@ -105,6 +105,7 @@
                 </p>
                 
                 <?php if($order->delivery_type == 'domicilio'): ?>
+                    <p class="mb-2"><strong class="text-muted d-block">Municipio / Depto:</strong> <?= esc($order->city ?? 'Medellín') ?><?= !empty($order->department) ? ' (' . esc($order->department) . ')' : '' ?></p>
                     <p class="mb-2"><strong class="text-muted d-block">Dirección:</strong> <?= esc($order->address) ?></p>
                     <?php if(!empty($order->neighborhood)): ?>
                         <p class="mb-2"><strong class="text-muted d-block">Barrio:</strong> <?= esc($order->neighborhood) ?></p>

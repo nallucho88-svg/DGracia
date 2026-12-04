@@ -46,10 +46,11 @@ class CustomerAuth extends BaseController
                 'email'      => $user->email,
                 'phone'      => $user->phone ?? '',
                 'whatsapp'   => $user->whatsapp ?? '',
-                'role'       => 'customer',
-                'is_loyal'   => (bool) $user->is_loyal,
-                'points'     => (int) ($user->points ?? 0),
-                'isLoggedIn' => true
+                'role'         => 'customer',
+                'is_loyal'     => (bool) $user->is_loyal,
+                'points'       => (int) ($user->points ?? 0),
+                'isLoggedIn'   => true,
+                'is_logged_in' => true
             ];
 
             session()->set($sessionData);
@@ -131,10 +132,11 @@ class CustomerAuth extends BaseController
             'email'      => $userData['email'],
             'phone'      => $userData['phone'],
             'whatsapp'   => $userData['whatsapp'],
-            'role'       => 'customer',
-            'is_loyal'   => false,
-            'points'     => 0,
-            'isLoggedIn' => true
+            'role'         => 'customer',
+            'is_loyal'     => false,
+            'points'       => 0,
+            'isLoggedIn'   => true,
+            'is_logged_in' => true
         ];
 
         session()->set($sessionData);

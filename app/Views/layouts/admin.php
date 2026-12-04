@@ -180,6 +180,11 @@
                 </a>
             </li>
             <li>
+                <a href="<?= base_url('admin/nosotros') ?>" class="<?= url_is('admin/nosotros*') ? 'active' : '' ?>">
+                    <i class="fas fa-info-circle"></i> Sección Nosotros
+                </a>
+            </li>
+            <li>
                 <a href="<?= base_url('admin/descuentos') ?>" class="<?= url_is('admin/descuentos*') ? 'active' : '' ?>">
                     <i class="fas fa-percentage"></i> Ofertas
                 </a>

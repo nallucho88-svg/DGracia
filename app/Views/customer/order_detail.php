@@ -148,6 +148,7 @@
                         <li class="mb-2"><strong>Teléfono:</strong> <?= esc($order->phone) ?></li>
                         <li class="mb-2"><strong>Tipo de entrega:</strong> <?= $order->delivery_type === 'recoger' ? '🏪 Recoger en Tienda' : '🛵 Domicilio' ?></li>
                         <?php if ($order->delivery_type === 'domicilio'): ?>
+                            <li class="mb-2"><strong>Municipio:</strong> <?= esc($order->city ?? 'Medellín') ?><?= !empty($order->department) ? ' (' . esc($order->department) . ')' : '' ?></li>
                             <li class="mb-2"><strong>Dirección:</strong> <?= esc($order->address) ?> <?= esc($order->neighborhood ? '('.$order->neighborhood.')' : '') ?></li>
                         <?php endif; ?>
                         <li class="mb-2"><strong>Método de pago:</strong> <?= esc($order->payment_method) ?></li>

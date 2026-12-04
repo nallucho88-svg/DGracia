@@ -14,7 +14,7 @@ class OrderModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'order_number', 'user_id', 'customer_name', 'phone', 'whatsapp', 'customer_email',
-        'address', 'neighborhood', 'city', 'delivery_instructions', 
+        'address', 'department', 'neighborhood', 'city', 'delivery_instructions', 
         'delivery_date', 'delivery_time', 'delivery_type', 
         'delivery_zone_id', 'delivery_cost', 'coupon_code', 'coupon_discount',
         'discount_amount', 'subtotal', 'total', 
